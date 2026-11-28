@@ -1,0 +1,12 @@
+# configmap.yaml - non-sensitive settings shared by the app pods (envFrom).
+# Secrets are NOT here: scripts/create-secrets.sh creates them from the git-ignored .env.
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ymb-config
+data:
+  PORT: "4000"                                  # transactions: server.js listens on PORT
+  NODE_ENV: production
+  TRANSACTIONS_URL: http://transactions:4000    # banking -> transactions internal call (Service DNS)
+  LOG_LEVEL: info

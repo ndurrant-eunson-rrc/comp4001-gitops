@@ -1,0 +1,87 @@
+# backend-deployment.yaml - bankingapp (Python/Flask + gunicorn, port 5090): 3 pods + Service
+# Called "backend" in Kubernetes (Sprint 3 rubric name); it is the "bankingapp" service in docker-compose.yml.
+# Selector-label chain: Service selector app=backend == Deployment matchLabels app=backend
+#                       == Pod template label app=backend. All three must match.
+
+apiVersion: apps/v1                       # API group that handles Deployments
+kind: Deployment                          # Keeps N identical pods running, does rolling updates
+metadata:
+  name: backend                           # Name used by kubectl, HPA and "kubectl rollout undo deploy/backend"
+  labels:
+    app: backend
+spec:
+  replicas: 3                             # Desired state: 3 pods (HPA can raise this to 10)
+  revisionHistoryLimit: 5                 # Keep 5 old ReplicaSets = 5 versions Maryanne can roll back to
+  selector:
+    matchLabels:
+      app: backend                        # "My pods are the ones labelled app=backend"
+  strategy:
+    type: RollingUpdate                   # Replace pods one at a time
+    rollingUpdate:
+      maxUnavailable: 0                   # Never drop below 3 serving pods during an update
+      maxSurge: 1                         # Start 1 new pod, wait until Ready, then remove 1 old pod
+  template:                               # The pod blueprint
+    metadata:
+      labels:
+        app: backend                      # MUST equal selector.matchLabels above
+    spec:
+      containers:
+        - name: backend
+          image: ghcr.io/ndurrant-eunson-rrc/ymb-bankingapp:v1.0.0   # Pinned tag; CI replaces it with the commit SHA
+          imagePullPolicy: IfNotPresent   # Pull from GHCR only if this exact tag is not cached on the node
+          ports:
+            - name: http
+              containerPort: 5090         # gunicorn --bind 0.0.0.0:5090 (banking-app/Dockerfile)
+          envFrom:
+            - configMapRef:
+                name: ymb-config          # Non-secret settings: TRANSACTIONS_URL
+          env:
+            - name: MONGO_URI             # Read from a Secret - never written in this file
+              valueFrom:
+                secretKeyRef:
+                  name: ymb-app-secrets
+                  key: MONGO_URI
+            - name: SECRET_KEY            # Signs login session cookies
+              valueFrom:
+                secretKeyRef:
+                  name: ymb-app-secrets
+                  key: SECRET_KEY
+          resources:
+            requests:                     # What the scheduler reserves; HPA % is measured against this
+              cpu: 100m
+              memory: 128Mi
+            limits:                       # Hard ceiling so one pod cannot starve the node
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:                 # "Can this pod take traffic?" Fail = removed from the Service
+            httpGet:
+              path: /api/banking          # Banking home page (app.py) returns 200
+              port: 5090
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:                  # "Is it still alive?" 3 fails in a row = container restarted
+            httpGet:
+              path: /api/banking
+              port: 5090
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 3
+          securityContext:                # Ben Secure: no container runs as root
+            runAsNonRoot: true
+            runAsUser: 1000               # UID of "appuser" (useradd -u 1000 in the Dockerfile)
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service                             # Stable name + IP in front of the 3 pods, load-balances across them
+metadata:
+  name: backend                           # DNS name "backend" - what the K8s nginx config proxies /api/banking to
+  labels:
+    app: backend
+spec:
+  type: ClusterIP                         # Internal only - not reachable from outside the cluster
+  selector:
+    app: backend                          # Routes to every Ready pod labelled app=backend
+  ports:
+    - name: http
+      port: 5090                          # Port other pods call
+      targetPort: 5090                    # Port on the container

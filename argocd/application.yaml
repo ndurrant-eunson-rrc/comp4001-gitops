@@ -1,0 +1,34 @@
+# application.yaml - tells Argo CD: "make namespace ymb-prod look exactly like k8s/ in the ymb-gitops repo"
+# Apply once:  kubectl apply -n argocd -f argocd/application.yaml
+
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ymb-banking
+  namespace: argocd                       # Argo CD's own namespace
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ndurrant-eunson-rrc/comp4001-gitops.git   # The single source of truth
+    targetRevision: main
+    path: k8s                             # Folder holding the manifests
+  destination:
+    server: https://kubernetes.default.svc   # This same cluster
+    namespace: ymb-prod
+  syncPolicy:
+    automated:
+      prune: true                         # Delete resources that were removed from git
+      selfHeal: true                      # Undo manual kubectl changes (drift) automatically
+    syncOptions:
+      - CreateNamespace=true
+  # The HPAs own the replica count of backend and transactions. Without this,
+  # Argo CD would fight the HPA every time it scaled. Drift demos use studentportfolio or nginx.
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: backend
+      jsonPointers: [/spec/replicas]
+    - group: apps
+      kind: Deployment
+      name: transactions
+      jsonPointers: [/spec/replicas]
