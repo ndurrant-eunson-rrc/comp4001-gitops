@@ -27,7 +27,7 @@ spec:
     spec:
       containers:
         - name: transactions
-          image: ghcr.io/ndurrant-eunson-rrc/ymb-transactions:v1.0.0
+          image: ghcr.io/ndurrant-eunson-rrc/ymb-transactions:42ebf42fe64b54b8dbe846fb4bfc54b9b34b49a0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

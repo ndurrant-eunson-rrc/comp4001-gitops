@@ -27,7 +27,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: ghcr.io/ndurrant-eunson-rrc/ymb-bankingapp:v1.0.0   # Pinned tag; CI replaces it with the commit SHA
+          image: ghcr.io/ndurrant-eunson-rrc/ymb-bankingapp:42ebf42fe64b54b8dbe846fb4bfc54b9b34b49a0   # Pinned tag; CI replaces it with the commit SHA
           imagePullPolicy: IfNotPresent   # Pull from GHCR only if this exact tag is not cached on the node
           ports:
             - name: http
