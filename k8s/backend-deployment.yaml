@@ -80,7 +80,7 @@ metadata:
 spec:
   type: ClusterIP                         # Internal only - not reachable from outside the cluster
   selector:
-    app: backend-green                    # Blue-green: traffic now goes to green
+    app: backend                          # Routes to every Ready pod labelled app=backend
   ports:
     - name: http                          # Named so the Prometheus ServiceMonitor can find /metrics
       port: 5090                          # Port other pods call
