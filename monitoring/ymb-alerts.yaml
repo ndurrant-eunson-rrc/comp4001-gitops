@@ -31,6 +31,14 @@ spec:
           annotations:
             summary: "{{ $labels.pod }} restarted more than twice in 10 minutes (CrashLoopBackOff?)"
 
+        - alert: YMBTransactionsErrors     # Transactions API returning 5xx (scraped from /metrics)
+          expr: sum(rate(transactions_http_requests_total{status=~"5.."}[5m])) > 0.1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Transactions API is returning server errors"
+
         - alert: YMBDeploymentDegraded    # Fewer pods available than desired for 2 minutes
           expr: |
             kube_deployment_status_replicas_available{namespace="ymb-prod"}

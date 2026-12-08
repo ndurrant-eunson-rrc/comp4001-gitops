@@ -1,4 +1,4 @@
-# studentportfolio-deployment.yaml - student portfolio page (nginx:alpine, port 80): 2 pods + Service
+# studentportfolio-deployment.yaml - static portfolio page (non-root nginx-unprivileged, port 8080): 2 pods + Service
 # It is the "frontend" service in docker-compose.yml.
 
 apiVersion: apps/v1
@@ -23,7 +23,7 @@ spec:
           image: ghcr.io/ndurrant-eunson-rrc/ymb-studentportfolio:v1.0.0
           imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 80
+            - containerPort: 8080
           resources:
             requests:
               cpu: 50m
@@ -34,14 +34,18 @@ spec:
           readinessProbe:
             httpGet:
               path: /
-              port: 80
+              port: 8080
             periodSeconds: 5
           livenessProbe:
             httpGet:
               path: /
-              port: 80
+              port: 8080
             initialDelaySeconds: 10
             periodSeconds: 10
+          securityContext:                # nginx-unprivileged runs as UID 101
+            runAsNonRoot: true
+            runAsUser: 101
+            allowPrivilegeEscalation: false
 ---
 apiVersion: v1
 kind: Service
@@ -52,5 +56,5 @@ spec:
   selector:
     app: studentportfolio
   ports:
-    - port: 80
-      targetPort: 80
+    - port: 80                            # Other pods call studentportfolio:80
+      targetPort: 8080                    # ...which reaches the container on 8080

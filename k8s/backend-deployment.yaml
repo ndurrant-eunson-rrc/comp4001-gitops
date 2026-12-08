@@ -34,7 +34,7 @@ spec:
               containerPort: 5090         # gunicorn --bind 0.0.0.0:5090 (banking-app/Dockerfile)
           envFrom:
             - configMapRef:
-                name: ymb-config          # Non-secret settings: TRANSACTIONS_URL
+                name: ymb-config          # Non-secret settings: TRANSACTIONS_URL, LOG_LEVEL
           env:
             - name: MONGO_URI             # Read from a Secret - never written in this file
               valueFrom:
@@ -55,13 +55,13 @@ spec:
               memory: 256Mi
           readinessProbe:                 # "Can this pod take traffic?" Fail = removed from the Service
             httpGet:
-              path: /api/banking          # Banking home page (app.py) returns 200
+              path: /api/banking/ready    # 200 only when MongoDB answers a ping
               port: 5090
             initialDelaySeconds: 5
             periodSeconds: 5
           livenessProbe:                  # "Is it still alive?" 3 fails in a row = container restarted
             httpGet:
-              path: /api/banking
+              path: /api/banking/health   # 200 while the process is alive (no database check)
               port: 5090
             initialDelaySeconds: 15
             periodSeconds: 10
@@ -82,6 +82,6 @@ spec:
   selector:
     app: backend                          # Routes to every Ready pod labelled app=backend
   ports:
-    - name: http
+    - name: http                          # Named so the Prometheus ServiceMonitor can find /metrics
       port: 5090                          # Port other pods call
       targetPort: 5090                    # Port on the container

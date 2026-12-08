@@ -10,15 +10,19 @@ data:
   # because Kubernetes Service names are studentportfolio / backend / transactions.
   nginx.conf: |
     worker_processes 1;
+    pid /tmp/nginx.pid;
     events { worker_connections 1024; }
     http {
         include       mime.types;
         default_type  application/octet-stream;
+        log_format ymb '$remote_addr [$time_local] "$request" $status upstream=$upstream_addr';
+        access_log /dev/stdout ymb;
+        error_log  /dev/stderr warn;
         upstream frontend_cluster     { server studentportfolio:80; }
         upstream banking_cluster      { server backend:5090; }
         upstream transactions_cluster { server transactions:4000; }
         server {
-            listen 80;
+            listen 8080;
             server_name localhost;
             proxy_set_header Host            $host;
             proxy_set_header X-Real-IP       $remote_addr;
@@ -36,7 +40,7 @@ metadata:
   labels:
     app: nginx
 spec:
-  replicas: 2                             # Fixes the Sprint 2 gap: one NGINX down no longer = YMB down
+  replicas: 2
   revisionHistoryLimit: 5
   selector:
     matchLabels:
@@ -48,9 +52,9 @@ spec:
     spec:
       containers:
         - name: nginx
-          image: nginx:1.27-alpine        # nginx:alpine pinned to a version (no floating tag in production)
+          image: nginxinc/nginx-unprivileged:1.27-alpine   # Same image as Compose: non-root (UID 101)
           ports:
-            - containerPort: 80
+            - containerPort: 8080
           resources:
             requests:
               cpu: 50m
@@ -60,11 +64,11 @@ spec:
               memory: 64Mi
           readinessProbe:
             tcpSocket:
-              port: 80
+              port: 8080
             periodSeconds: 5
           livenessProbe:
             tcpSocket:
-              port: 80
+              port: 8080
             initialDelaySeconds: 10
             periodSeconds: 10
           volumeMounts:
@@ -72,6 +76,10 @@ spec:
               mountPath: /etc/nginx/nginx.conf   # Replace the default config file...
               subPath: nginx.conf                # ...with just this one key from the ConfigMap
               readOnly: true
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            allowPrivilegeEscalation: false
       volumes:
         - name: config
           configMap:
@@ -87,5 +95,5 @@ spec:
     app: nginx
   ports:
     - port: 80
-      targetPort: 80
+      targetPort: 8080                    # Container listens on 8080 (non-root)
       nodePort: 30080                     # Fixed external port on the node

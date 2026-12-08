@@ -1,0 +1,23 @@
+# ymb-servicemonitor.yaml - tells Prometheus (kube-prometheus-stack) to scrape /metrics
+# from the backend and transactions Services every 15 s (Chris Fun: "see every pod in real time").
+# Apply: kubectl apply -f monitoring/ymb-servicemonitor.yaml
+
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ymb-apps
+  namespace: monitoring
+  labels:
+    release: monitoring                   # Matches the Helm release name, so Prometheus picks it up
+spec:
+  namespaceSelector:
+    matchNames: [ ymb-prod ]
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [ backend, transactions ]  # Service labels
+  endpoints:
+    - port: http                          # Named Service port (5090 / 4000)
+      path: /metrics
+      interval: 15s

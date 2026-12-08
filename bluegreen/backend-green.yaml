@@ -1,0 +1,79 @@
+# backend-green.yaml - Module 7 blue-green release of the banking backend.
+# "Blue" = the live Deployment "backend" (pods labelled app: backend). "Green" = this Deployment
+# (app: backend-green) running the NEW image beside it. No traffic reaches green until the
+# backend Service selector is switched.
+#
+# Switch (GitOps): in k8s/backend-deployment.yaml change the Service selector "app: backend" to
+#   "app: backend-green" and commit -> Argo CD applies it -> 100% of traffic moves in one step.
+# Rollback: revert that commit (selector back to "app: backend"). Blue is still running, so it takes seconds.
+# Emergency (then fix Git, or Argo CD self-heal puts it back):
+#   kubectl patch service backend -n ymb-prod -p '{"spec":{"selector":{"app":"backend-green"}}}'
+#   kubectl patch service backend -n ymb-prod -p '{"spec":{"selector":{"app":"backend"}}}'
+# Kept outside k8s/, so Argo CD only deploys it when it is copied in for a release.
+
+apiVersion: apps/v1                       # API group that handles Deployments
+kind: Deployment                          # Keeps N identical pods running, does rolling updates
+metadata:
+  name: backend-green                     # Green Deployment (blue is "backend")
+  labels:
+    app: backend-green
+spec:
+  replicas: 3                             # Same size as blue, so it can take 100% of traffic
+  selector:
+    matchLabels:
+      app: backend-green
+  strategy:
+    type: RollingUpdate                   # Replace pods one at a time
+    rollingUpdate:
+      maxUnavailable: 0                   # Never drop below 3 serving pods during an update
+      maxSurge: 1                         # Start 1 new pod, wait until Ready, then remove 1 old pod
+  template:                               # The pod blueprint
+    metadata:
+      labels:
+        app: backend-green
+    spec:
+      containers:
+        - name: backend
+          image: ghcr.io/ndurrant-eunson-rrc/ymb-bankingapp:v2.0.0   # The NEW release being tested (pinned, never :latest)
+          imagePullPolicy: IfNotPresent   # Pull from GHCR only if this exact tag is not cached on the node
+          ports:
+            - name: http
+              containerPort: 5090         # gunicorn --bind 0.0.0.0:5090 (banking-app/Dockerfile)
+          envFrom:
+            - configMapRef:
+                name: ymb-config          # Non-secret settings: TRANSACTIONS_URL, LOG_LEVEL
+          env:
+            - name: MONGO_URI             # Read from a Secret - never written in this file
+              valueFrom:
+                secretKeyRef:
+                  name: ymb-app-secrets
+                  key: MONGO_URI
+            - name: SECRET_KEY            # Signs login session cookies
+              valueFrom:
+                secretKeyRef:
+                  name: ymb-app-secrets
+                  key: SECRET_KEY
+          resources:
+            requests:                     # What the scheduler reserves; HPA % is measured against this
+              cpu: 100m
+              memory: 128Mi
+            limits:                       # Hard ceiling so one pod cannot starve the node
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:                 # "Can this pod take traffic?" Fail = removed from the Service
+            httpGet:
+              path: /api/banking/ready    # 200 only when MongoDB answers a ping
+              port: 5090
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:                  # "Is it still alive?" 3 fails in a row = container restarted
+            httpGet:
+              path: /api/banking/health   # 200 while the process is alive (no database check)
+              port: 5090
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 3
+          securityContext:                # Ben Secure: no container runs as root
+            runAsNonRoot: true
+            runAsUser: 1000               # UID of "appuser" (useradd -u 1000 in the Dockerfile)
+            allowPrivilegeEscalation: false

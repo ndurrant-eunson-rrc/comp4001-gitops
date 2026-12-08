@@ -11,7 +11,7 @@ spec:
   replicas: 2                             # HPA range 2-6
   revisionHistoryLimit: 5
   selector:
-    matchLabels:                          # app + version (version label used for releases)
+    matchLabels:                          # app + version, so a v2 canary Deployment never overlaps this one
       app: transactions
       version: v1
   strategy:
@@ -48,17 +48,23 @@ spec:
             limits:
               cpu: 500m
               memory: 256Mi
-          readinessProbe:                 # TCP check: is port 4000 accepting connections?
-            tcpSocket:
+          readinessProbe:                 # 200 only when connected to MongoDB
+            httpGet:
+              path: /api/transactions/ready
               port: 4000
             initialDelaySeconds: 5
             periodSeconds: 5
-          livenessProbe:
-            tcpSocket:
+          livenessProbe:                  # 200 while the process is alive
+            httpGet:
+              path: /api/transactions/health
               port: 4000
             initialDelaySeconds: 15
             periodSeconds: 10
             failureThreshold: 3
+          securityContext:                # Dockerfile: USER node (UID 1000)
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
 ---
 apiVersion: v1
 kind: Service
@@ -69,8 +75,8 @@ metadata:
 spec:
   type: ClusterIP
   selector:
-    app: transactions                     # Selects on app only, so every transactions pod gets traffic
+    app: transactions                     # Selects on app only - so v1 AND a v2 canary both get traffic
   ports:
-    - name: http
+    - name: http                          # Named for the Prometheus ServiceMonitor
       port: 4000
       targetPort: 4000

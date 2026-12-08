@@ -1,0 +1,52 @@
+# transactions-v2-canary.yaml - Module 7 canary: ONE pod running the new monthly-report version.
+# Kept outside k8s/ so Argo CD does not deploy it automatically; apply it only for a canary window.
+# The "transactions" Service selects app: transactions only, so it sends traffic to v1 AND this pod.
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: transactions-v2-canary
+  labels:
+    app: transactions
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: transactions
+      version: v2                         # Different from the stable Deployment (version: v1)
+  template:
+    metadata:
+      labels:
+        app: transactions                 # Shared label -> Service includes this pod
+        version: v2
+    spec:
+      containers:
+        - name: transactions
+          image: ghcr.io/ndurrant-eunson-rrc/ymb-transactions:v2.0.0   # New monthly-report build
+          ports:
+            - containerPort: 4000
+          envFrom:
+            - configMapRef:
+                name: ymb-config
+          env:
+            - name: MONGO_URI
+              valueFrom:
+                secretKeyRef:
+                  name: ymb-app-secrets
+                  key: MONGO_URI
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /api/transactions/ready
+              port: 4000
+            periodSeconds: 5
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
