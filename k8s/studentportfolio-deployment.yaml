@@ -20,7 +20,7 @@ spec:
     spec:
       containers:
         - name: studentportfolio
-          image: ghcr.io/ndurrant-eunson-rrc/ymb-studentportfolio:v1.0.0
+          image: ghcr.io/ndurrant-eunson-rrc/ymb-studentportfolio:42ebf42fe64b54b8dbe846fb4bfc54b9b34b49a0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
